@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..metrics import noise_cutoff_parts
+from ..metrics import MAX_OVER_MEDIAN, noise_cutoff_parts
 from ..style import DEPTH_LABEL, TIME_LABEL, despine, use_lab_style
 
 #: The metric's own constants, repeated here so the drawing and the calculation
@@ -195,6 +195,13 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
     high-amplitude tail produces an enormous value without anything being wrong
     with the histogram, which is exactly the regime our data sits in.
 
+    The amplitudes are the ones the pipeline's metric read
+    (``KilosortResults.noise_cutoff_amplitudes``): each spike's match to its
+    template, where the sort kept it, without the few above
+    ``MAX_OVER_MEDIAN`` times the unit's median. A unit whose small spikes
+    fell below Kilosort's threshold then has a histogram that stops there at
+    full height.
+
     Density is drawn with a 2D histogram rather than mpl-scatter-density, which
     is what IBL uses, to avoid the extra dependency.
     """
@@ -209,7 +216,7 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
         raise ValueError("no units to show")
 
     stored = ks.metrics_by_unit()
-    amps_all = ks.spike_amplitudes_uv()
+    amps_all, amp_label = ks.noise_cutoff_amplitudes()
     times_all = ks.spike_times_s
     n = len(unit_ids)
     figsize = figsize or (11, 3.1 * n)
@@ -220,6 +227,11 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
     for row, uid in enumerate(unit_ids):
         sel = ks.spike_clusters == uid
         amps, times = amps_all[sel], times_all[sel]
+        left_out = 0
+        if ks.match_amplitudes is not None and amps.size:
+            kept = amps <= MAX_OVER_MEDIAN * np.median(amps)
+            left_out = int((~kept).sum())
+            amps, times = amps[kept], times[kept]
         ax_t, ax_h = axes[row]
         if amps.size < 3:
             ax_t.text(0.5, 0.5, f"Unit {uid}: too few spikes",
@@ -242,7 +254,7 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
                         norm=LogNorm(vmin=1, vmax=max(counts.max(), 2)),
                         shading="auto")
         ax_t.set_ylim(0, top)
-        ax_t.set_ylabel("Spike amplitude (µV)")
+        ax_t.set_ylabel(amp_label)
         despine(ax_t)
 
         # -- the histogram the metric works on
@@ -280,14 +292,18 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
                  or abs(reported - drawn) <= 0.02 * max(abs(reported), 1.0))
         pct = (100.0 * parts["first_low"] / parts["peak_height"]
                if parts["peak_height"] else float("nan"))
-        verdict = "pass" if (np.isfinite(drawn) and drawn <= NC_THRESHOLD) \
-            else "fail"
+        # Both halves of the rule: a high cutoff with a small lowest bin passes.
+        verdict = "pass" if np.isfinite(drawn) and (
+            drawn <= NC_THRESHOLD
+            or parts["first_low"] <= PERCENT_THRESHOLD * parts["peak_height"]) else "fail"
         colour = "tab:green" if verdict == "pass" else "crimson"
         note = "" if agree else f"  (pipeline recorded {reported:.2f})"
         ax_t.set_title(
             f"Unit {uid}: noise cutoff {drawn:,.1f} ({verdict} at "
             f"{NC_THRESHOLD:.0f}), first low bin {pct:.0f}% of peak, "
-            f"{amps.size:,} spikes{note}", fontsize=9, color=colour)
+            f"{amps.size:,} spikes"
+            + (f", {left_out:,} over {MAX_OVER_MEDIAN:g}x the median left out"
+               if left_out else "") + note, fontsize=9, color=colour)
 
     axes[-1][0].set_xlabel(TIME_LABEL)
     fig.suptitle(title or ks.title("Noise cutoff, and how it is computed"),

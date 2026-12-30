@@ -165,6 +165,35 @@ class KilosortResults:
                 out[sel] = raw[sel] * (target / mean_raw)
         return out
 
+    @cached_property
+    def match_amplitudes(self) -> np.ndarray | None:
+        """Each spike's match to the template that detected it, or None.
+
+        In standard deviations of the whitened noise: the number Kilosort 4
+        compares with its threshold (``Th_learned``). Only SortingManager
+        keeps it (``match_amplitudes.npy``, since 2026-12-29); Kilosort's own
+        ``amplitudes.npy`` is another quantity, with no floor there.
+        """
+        if not (self.path / "match_amplitudes.npy").exists():
+            return None
+        found = self._npy("match_amplitudes").ravel().astype(np.float64)
+        if found.size != self.spike_clusters.size:
+            raise KsError(f"match_amplitudes.npy has {found.size} entries for "
+                          f"{self.spike_clusters.size} spikes")
+        return found
+
+    def noise_cutoff_amplitudes(self) -> tuple[np.ndarray, str]:
+        """The per-spike amplitudes the noise cutoff reads, and an axis label.
+
+        The match where the sort kept it, as the pipeline's gate reads it. In
+        an older sort, amplitudes.npy in microvolts, where the cutoff cannot
+        show spikes missed below the threshold.
+        """
+        match = self.match_amplitudes
+        if match is not None:
+            return match, "Match to template (noise s.d.)"
+        return self.spike_amplitudes_uv(), "Spike amplitude (µV)"
+
     # -- templates ---------------------------------------------------------
 
     @cached_property

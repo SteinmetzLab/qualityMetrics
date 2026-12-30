@@ -20,6 +20,11 @@ import numpy as np
 #: detection threshold by more than this many standard deviations.
 NOISE_CUTOFF_THRESHOLD = 5.0
 NOISE_CUTOFF_PERCENT = 0.10
+#: Where the cutoff reads each spike's template match, a unit's spikes above
+#: this many times its median are left out, as SortingManager's gate does
+#: (its ``iblmetrics.MAX_OVER_MEDIAN``): the metric bins from 0 to the largest
+#: value, so one artifact would otherwise set the bins and the verdict.
+MAX_OVER_MEDIAN = 5.0
 
 #: Sliding refractory period defaults, from the slidingRP paper.
 RP_CONF_THRESH = 90.0
@@ -134,19 +139,26 @@ def noise_cutoff_parts(amps):
     return parts
 
 
-def noise_cutoff_per_unit(spike_clusters, spike_amplitudes_uv,
-                          unit_ids=None) -> dict[int, dict]:
-    """Run noise_cutoff for every unit. Amplitudes in microvolts."""
+def noise_cutoff_per_unit(spike_clusters, spike_amplitudes, unit_ids=None, *,
+                          max_over_median: float | None = None) -> dict[int, dict]:
+    """Run noise_cutoff for every unit. Amplitudes in any unit.
+
+    ``max_over_median`` leaves out a unit's spikes above this many times its
+    median (``MAX_OVER_MEDIAN``); None, as IBL runs it, leaves out none.
+    """
     spike_clusters = np.asarray(spike_clusters)
-    amps = np.asarray(spike_amplitudes_uv, dtype=float)
+    amps = np.asarray(spike_amplitudes, dtype=float)
     if unit_ids is None:
         unit_ids = np.unique(spike_clusters)
     out = {}
     for unit in unit_ids:
         mine = amps[spike_clusters == unit]
+        n_spikes = int(mine.size)
+        if max_over_median is not None and n_spikes:
+            mine = mine[mine <= max_over_median * np.median(mine)]
         passed, cutoff, low = noise_cutoff(mine)
         out[int(unit)] = {"pass": passed, "cutoff": cutoff,
-                          "first_low_bin": low, "n_spikes": int(mine.size)}
+                          "first_low_bin": low, "n_spikes": n_spikes}
     return out
 
 
@@ -270,7 +282,8 @@ def phy_metrics_from_results(ks, write: bool = True) -> dict[str, dict]:
         nc = {u: v["noise_cutoff"] for u, v in stored.items()}
     else:
         computed = noise_cutoff_per_unit(
-            ks.spike_clusters, ks.spike_amplitudes_uv())
+            ks.spike_clusters, ks.noise_cutoff_amplitudes()[0],
+            max_over_median=None if ks.match_amplitudes is None else MAX_OVER_MEDIAN)
         nc = {u: v["cutoff"] for u, v in computed.items()}
 
     if write:

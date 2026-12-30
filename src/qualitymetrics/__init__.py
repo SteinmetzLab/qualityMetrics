@@ -21,7 +21,7 @@ from .metrics import (
 )
 from .raw import Geometry, RawError, RawRecording, find_band, parse_meta
 
-__version__ = "2.6.0"
+__version__ = "2.7.0"
 
 #: What this version can do that a caller may need to know before relying on
 #: it, checked by name, since a machine can lag behind main:
@@ -45,8 +45,11 @@ __version__ = "2.6.0"
 #:
 #: ``"session_drift_traces"``: ``build_session_report`` reads each shank's
 #: saved DREDGE ``motion.npz`` and draws one comparable session summary.
+#:
+#: ``"match_amplitudes"``: the noise cutoff and its figure read a sort's
+#: ``match_amplitudes.npy`` where there is one.
 FEATURES = frozenset({"ks_channel_map", "uv_per_bit_override", "shank_map_geometry",
-                      "html_pages", "session_drift_traces"})
+                      "html_pages", "session_drift_traces", "match_amplitudes"})
 
 __all__ = [
     "FEATURES", "Geometry", "KilosortResults", "KsError", "RawError", "RawRecording",
