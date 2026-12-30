@@ -171,7 +171,7 @@ class KilosortResults:
 
         In standard deviations of the whitened noise: the number Kilosort 4
         compares with its threshold (``Th_learned``). Only SortingManager
-        keeps it (``match_amplitudes.npy``, since 2026-12-30); Kilosort's own
+        keeps it (``match_amplitudes.npy``, since 2026-12-29); Kilosort's own
         ``amplitudes.npy`` is another quantity, with no floor there.
         """
         if not (self.path / "match_amplitudes.npy").exists():

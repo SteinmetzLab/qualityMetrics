@@ -137,6 +137,7 @@ def _keep_matches(ks, threshold=8.0):
         sel = np.flatnonzero(ks.spike_clusters == uid)
         draw = rng.normal(8.0 if uid == units[0] else 40.0, 3.0, 20 * sel.size)
         match[sel] = draw[draw > threshold][:sel.size]
+        match[sel[0]] = 2000.0  # an artifact, which would set the bins
     np.save(ks.path / "match_amplitudes.npy", match)
     return KilosortResults.load(ks.path, uv_per_bit=UV_PER_BIT), match
 
@@ -154,7 +155,9 @@ def test_the_cutoff_and_its_figure_read_the_match_where_the_sort_kept_it(ks):
     uid = int(np.unique(kept.spike_clusters)[0])
     drawn = plots.noise_cutoff_diagnostic(kept, unit_ids=[uid])
     assert drawn.axes[0].get_ylabel() == label
-    expected = noise_cutoff(match[kept.spike_clusters == uid])[1]
+    mine = match[kept.spike_clusters == uid]
+    expected = noise_cutoff(mine[mine < 2000.0])[1]
+    assert "1 over 5x the median left out" in drawn.axes[0].get_title()
     assert f"noise cutoff {expected:,.1f}" in drawn.axes[0].get_title()
     kept.metrics_by_unit = dict  # as a sort whose metrics were never stored
     found = phy_metrics_from_results(kept, write=False)["NoiseCutoff"]
