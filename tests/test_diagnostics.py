@@ -125,3 +125,45 @@ def test_the_narrow_depth_power_is_still_there(rec):
     """Keeping both was the request; the wideband one does not replace it."""
     fig = plots.depth_power(rec, t_start_s=0.5, win_s=1.0)
     assert fig.axes[0].get_xscale() == "linear"
+
+
+def _keep_matches(ks, threshold=8.0):
+    """Give a loaded sort the match_amplitudes.npy SortingManager keeps: the
+    first unit's is cut off at the threshold, the others' are well above it."""
+    rng = np.random.default_rng(0)
+    units = np.unique(ks.spike_clusters)
+    match = np.empty(ks.spike_clusters.size, np.float32)
+    for uid in units:
+        sel = np.flatnonzero(ks.spike_clusters == uid)
+        draw = rng.normal(8.0 if uid == units[0] else 40.0, 3.0, 20 * sel.size)
+        match[sel] = draw[draw > threshold][:sel.size]
+    np.save(ks.path / "match_amplitudes.npy", match)
+    return KilosortResults.load(ks.path, uv_per_bit=UV_PER_BIT), match
+
+
+def test_the_cutoff_and_its_figure_read_the_match_where_the_sort_kept_it(ks):
+    from qualitymetrics.metrics import noise_cutoff, phy_metrics_from_results
+
+    before, label = ks.noise_cutoff_amplitudes()
+    assert label == "Spike amplitude (µV)"
+    assert np.array_equal(before, ks.spike_amplitudes_uv())
+
+    kept, match = _keep_matches(ks)
+    amps, label = kept.noise_cutoff_amplitudes()
+    assert np.array_equal(amps, match) and "Match" in label
+    uid = int(np.unique(kept.spike_clusters)[0])
+    drawn = plots.noise_cutoff_diagnostic(kept, unit_ids=[uid])
+    assert drawn.axes[0].get_ylabel() == label
+    expected = noise_cutoff(match[kept.spike_clusters == uid])[1]
+    assert f"noise cutoff {expected:,.1f}" in drawn.axes[0].get_title()
+    kept.metrics_by_unit = dict  # as a sort whose metrics were never stored
+    found = phy_metrics_from_results(kept, write=False)["NoiseCutoff"]
+    assert found[uid] == pytest.approx(expected)
+
+
+def test_matches_that_do_not_fit_the_spikes_are_refused(ks):
+    from qualitymetrics import KsError
+
+    np.save(ks.path / "match_amplitudes.npy", np.ones(3, np.float32))
+    with pytest.raises(KsError, match="3 entries"):
+        KilosortResults.load(ks.path, uv_per_bit=UV_PER_BIT).noise_cutoff_amplitudes()

@@ -195,6 +195,11 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
     high-amplitude tail produces an enormous value without anything being wrong
     with the histogram, which is exactly the regime our data sits in.
 
+    The amplitudes are the ones the pipeline's metric read
+    (``KilosortResults.noise_cutoff_amplitudes``): each spike's match to its
+    template, where the sort kept it. A unit whose small spikes fell below
+    Kilosort's threshold then has a histogram that stops there at full height.
+
     Density is drawn with a 2D histogram rather than mpl-scatter-density, which
     is what IBL uses, to avoid the extra dependency.
     """
@@ -209,7 +214,7 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
         raise ValueError("no units to show")
 
     stored = ks.metrics_by_unit()
-    amps_all = ks.spike_amplitudes_uv()
+    amps_all, amp_label = ks.noise_cutoff_amplitudes()
     times_all = ks.spike_times_s
     n = len(unit_ids)
     figsize = figsize or (11, 3.1 * n)
@@ -242,7 +247,7 @@ def noise_cutoff_diagnostic(ks, unit_ids=None, n_units: int = 5,
                         norm=LogNorm(vmin=1, vmax=max(counts.max(), 2)),
                         shading="auto")
         ax_t.set_ylim(0, top)
-        ax_t.set_ylabel("Spike amplitude (µV)")
+        ax_t.set_ylabel(amp_label)
         despine(ax_t)
 
         # -- the histogram the metric works on

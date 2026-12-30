@@ -270,7 +270,7 @@ def phy_metrics_from_results(ks, write: bool = True) -> dict[str, dict]:
         nc = {u: v["noise_cutoff"] for u, v in stored.items()}
     else:
         computed = noise_cutoff_per_unit(
-            ks.spike_clusters, ks.spike_amplitudes_uv())
+            ks.spike_clusters, ks.noise_cutoff_amplitudes()[0])
         nc = {u: v["cutoff"] for u, v in computed.items()}
 
     if write:
